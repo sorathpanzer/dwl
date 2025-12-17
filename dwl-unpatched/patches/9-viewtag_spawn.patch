@@ -1,0 +1,61 @@
+diff -uNr dwl-pure_1/config.def.h dwl-pure_2/config.def.h
+--- dwl-pure_1/config.def.h	2025-11-15 20:20:07.968027415 +0000
++++ dwl-pure_2/config.def.h	2025-11-15 20:34:35.312856030 +0000
+@@ -162,8 +162,8 @@
+ 	{ MODKEY,                    XKB_KEY_period,     focusmon,       {.i = WLR_DIRECTION_RIGHT} },
+ 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_less,       tagmon,         {.i = WLR_DIRECTION_LEFT} },
+ 	{ MODKEY|WLR_MODIFIER_SHIFT, XKB_KEY_greater,    tagmon,         {.i = WLR_DIRECTION_RIGHT} },
+-	TAGKEYS(          XKB_KEY_1, XKB_KEY_exclam,                     0),
+-	TAGKEYS(          XKB_KEY_2, XKB_KEY_at,                         1),
++	{ MODKEY,                    XKB_KEY_1,          viewtag_spawn,  {.ui = 1 << 0} },
++ { MODKEY,                    XKB_KEY_2,          viewtag_spawn,  {.ui = 1 << 1} },
+ 	TAGKEYS(          XKB_KEY_3, XKB_KEY_numbersign,                 2),
+ 	TAGKEYS(          XKB_KEY_4, XKB_KEY_dollar,                     3),
+ 	TAGKEYS(          XKB_KEY_5, XKB_KEY_percent,                    4),
+diff -uNr dwl-pure_1/dwl.c dwl-pure_2/dwl.c
+--- dwl-pure_1/dwl.c	2025-11-15 20:20:07.969027411 +0000
++++ dwl-pure_2/dwl.c	2025-11-15 20:27:33.548732134 +0000
+@@ -330,6 +330,8 @@
+ static void requestmonstate(struct wl_listener *listener, void *data);
+ static void resize(Client *c, struct wlr_box geo, int interact);
+ static void run(char *startup_cmd);
++static int explicit_tag_switch = 0;
++static void viewtag_spawn(const Arg *arg);
+ static void setcursor(struct wl_listener *listener, void *data);
+ static void setcursorshape(struct wl_listener *listener, void *data);
+ static void setfloating(Client *c, int floating);
+@@ -3219,6 +3221,14 @@
+ }
+ 
+ void
++viewtag_spawn(const Arg *arg)
++{
++    explicit_tag_switch = 1;
++    view(arg);
++    explicit_tag_switch = 0;
++}
++
++void
+ view(const Arg *arg)
+ {
+ 	if (!selmon || (arg->ui & TAGMASK) == selmon->tagset[selmon->seltags])
+@@ -3228,6 +3238,19 @@
+ 		selmon->tagset[selmon->seltags] = arg->ui & TAGMASK;
+ 	focusclient(focustop(selmon), 1);
+ 	arrange(selmon);
++		/* Autospawn apps when switching tags */
++	if (explicit_tag_switch) {
++	    for (size_t i = 0; i < LENGTH(autospawnapps); i++) {
++	        if ((arg->ui & (1 << i)) && autospawnapps[i]) {
++	            char cmd[128];
++	            snprintf(cmd, sizeof(cmd),
++	                     "pidof %s >/dev/null 2>&1 || %s &",
++	                     autospawnapps[i], autospawnapps[i]);
++	            if (system(cmd) != 0)
++	                fprintf(stderr, "Failed to run: %s\n", cmd);
++	        }
++	    }
++	}
+ 	printstatus();
+ }
+ 
